@@ -1,11 +1,12 @@
 // The slow edits, shared by Claude's tools and the timeline's buttons.
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { enqueue, type Job } from "./jobs.ts";
+import { newProjectFile } from "./files.ts";
 import { findSilences, normalise, timelineArt, transcribe } from "./media.ts";
-import { defaultCaptions, outputFrames, removeRange, type Plan } from "./plan.ts";
+import { defaultCaptions, defaultLook, outputFrames, removeRange, visualsOnTimeline, type Plan } from "./plan.ts";
 import { renderVideo } from "./render.ts";
 import { changePlan, createPlan, loadPlan, projectDir } from "./store.ts";
 
@@ -18,7 +19,17 @@ const editedLength = (p: Plan) => outputFrames(p) / p.fps;
 export function describe(p: Plan, withClips = false): string {
   const line = `${p.id}: ${p.width}x${p.height}, original ${seconds(p.source.duration)}, edited ${seconds(editedLength(p))}, ${p.clips.length} clips, ${p.words.length} words, captions ${p.captions.enabled ? "on" : "off"}`;
   if (!withClips) return line;
-  return [line, ...p.clips.map((c, i) => `  clip ${i}: ${c.start.toFixed(2)} to ${c.end.toFixed(2)}`)].join("\n");
+  const shown = visualsOnTimeline(p);
+  return [
+    line,
+    ...p.clips.map((c, i) => `  clip ${i}: ${c.start.toFixed(2)} to ${c.end.toFixed(2)}${c.zoom && c.zoom !== 1 ? `, zoom ${c.zoom}` : ""}`),
+    ...p.visuals.map((v) => {
+      const at = shown.find((s) => s.visual.id === v.id);
+      return `  visual ${v.id}: ${at ? `${seconds(at.from / p.fps)} to ${seconds(at.to / p.fps)} in the edit` : "hidden, its words were cut"}, ${v.placement}, sound ${v.sound}, ${JSON.stringify(v.content)}`;
+    }),
+    `  look: ${JSON.stringify(p.look)}`,
+    `  music: ${p.music ? `${p.music.name} at ${Math.round(p.music.volume * 100)}%` : "none"}`,
+  ].join("\n");
 }
 
 export function transcript(p: Plan): string {
@@ -40,8 +51,19 @@ export function transcript(p: Plan): string {
 
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-|-$/g, "") || "video";
 
+export const expandPath = (file: string) => path.resolve(file.replace(/^~(?=\/|$)/, homedir()));
+
+/** Copy a picture or song from this computer into the project. */
+export async function addFile(id: string, file: string, allowed: string[]): Promise<string> {
+  const from = expandPath(file);
+  if (!existsSync(from)) throw new Error(`Can't find ${from}`);
+  const target = await newProjectFile(id, from, allowed);
+  await copyFile(from, target.file);
+  return target.name;
+}
+
 export async function importVideo(opts: { file: string; name?: string; shape: Shape; deleteAfter?: boolean }): Promise<Job> {
-  const input = path.resolve(opts.file.replace(/^~(?=\/|$)/, homedir()));
+  const input = expandPath(opts.file);
   if (!existsSync(input)) throw new Error(`Can't find ${input}`);
   const name = opts.name ?? path.parse(input).name;
   let id = slug(name);
@@ -57,7 +79,7 @@ export async function importVideo(opts: { file: string; name?: string; shape: Sh
       const plan: Plan = {
         id, name, createdAt: new Date().toISOString(), version: 1, fps: 30, width, height,
         source: { file: "source.mp4", original: input, ...info },
-        clips: [{ start: 0, end: info.duration }], words: [], captions: { ...defaultCaptions },
+        clips: [{ start: 0, end: info.duration }], words: [], captions: { ...defaultCaptions }, visuals: [], look: { ...defaultLook }, music: null,
       };
       await createPlan(plan);
       return `Imported. ${describe(plan)}${warning ? `\nWarning: ${warning}` : ""}`;
@@ -82,7 +104,7 @@ export async function cutSilence(id: string, opts: { minSilence: number; padding
       if (!clips.length) throw new Error(`At ${threshold} dB the whole clip counts as silence. Try a lower threshold.`);
       return { ...p, clips };
     });
-    return `Cut pauses at ${threshold} dB: ${seconds(before)} is now ${seconds(editedLength(after))}.`;
+    return `Pauses cut. ${seconds(before)} is now ${seconds(editedLength(after))}.\nAnything under ${threshold} dB counted as a pause.`;
   });
 }
 

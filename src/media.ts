@@ -84,16 +84,11 @@ export async function normalise(input: string, output: string, fps: number, prog
   return { duration: out.duration, width: out.width, height: out.height, warning };
 }
 
-export const THUMB = { width: 54, height: 72, perRow: 20 };
 export const PEAKS_PER_SECOND = 50;
 
-/** Pictures and a sound wave for the timeline to draw. */
+/** A cover picture for the library and a sound wave for the timeline. */
 export async function timelineArt(file: string, dir: string, duration: number) {
-  const rows = Math.max(1, Math.ceil(Math.ceil(duration) / THUMB.perRow));
-  const { width, height, perRow } = THUMB;
-  await run("ffmpeg", ["-y", "-i", file, "-vf",
-    `fps=1:round=up,scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},tile=${perRow}x${rows}`,
-    "-frames:v", "1", "-q:v", "4", path.join(dir, "thumbs.jpg")]);
+  await run("ffmpeg", ["-y", "-ss", String(Math.min(1, duration / 2)), "-i", file, "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "3", path.join(dir, "poster.jpg")]);
   const pcm = path.join(dir, "wave.pcm");
   await run("ffmpeg", ["-y", "-i", file, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", pcm]);
   const data = await readFile(pcm);

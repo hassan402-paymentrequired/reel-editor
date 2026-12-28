@@ -6,6 +6,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { build } from "vite";
 import { findBinary, MODEL_FILE } from "../src/media.ts";
 import { PROJECTS } from "../src/store.ts";
 
@@ -50,7 +51,11 @@ console.log("✓ speech model ready");
 await ensureBrowser({ browserExecutable: process.env.REEL_EDITOR_BROWSER ?? null });
 console.log("✓ renderer ready");
 
-// 4. Tell the Claude desktop app about this server
+// 4. The timeline
+await build({ configFile: path.join(root, "vite.config.ts"), logLevel: "warn" });
+console.log("✓ timeline built");
+
+// 5. Tell the Claude desktop app about this server
 const entry = { command: process.execPath, args: [path.join(root, "node_modules/tsx/dist/cli.mjs"), path.join(root, "src/server.ts")] };
 const config =
   process.env.CLAUDE_CONFIG ??

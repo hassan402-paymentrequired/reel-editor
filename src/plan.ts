@@ -2,6 +2,8 @@
 // Everything is timed against the ORIGINAL clip, so cuts can change without breaking captions.
 
 export type Range = { start: number; end: number };
+/** A piece of the original that plays. `zoom` is a punch-in: 1 is normal, 1.15 is a little closer. */
+export type Clip = Range & { zoom?: number };
 export type Word = { text: string; start: number; end: number };
 export type CaptionStyle = {
   enabled: boolean;
@@ -12,7 +14,31 @@ export type CaptionStyle = {
   uppercase: boolean;
   /** 0 = top of the frame, 100 = bottom */
   positionPercent: number;
+  /** Stretch each word to match how long it takes to say. */
+  stretch: boolean;
 };
+
+export const SOUNDS = ["none", "pop", "click", "whoosh", "thud", "chime"] as const;
+export type Sound = (typeof SOUNDS)[number];
+
+export type VisualContent =
+  | { type: "headline"; text: string }
+  | { type: "number"; value: string; label: string }
+  | { type: "quote"; author: string; source: string; text: string; highlight: string }
+  | { type: "code"; title: string; code: string; highlightLines: number[] }
+  | { type: "list"; title: string; items: string[] }
+  | { type: "image"; file: string; caption: string };
+
+/** Something shown while certain words are spoken. Times are in the original clip, like words. */
+export type Visual = Range & {
+  id: string;
+  /** "share" moves the speaker into a card and gives this the rest of the frame. "over" floats it on the video. */
+  placement: "share" | "over";
+  sound: Sound;
+  content: VisualContent;
+};
+export type Look = { background: string; ink: string; accent: string };
+export type Music = { file: string; name: string; volume: number };
 export type Plan = {
   id: string;
   name: string;
@@ -24,37 +50,43 @@ export type Plan = {
   /** Goes up on every change, so the timeline and Claude never overwrite each other. */
   version: number;
   /** The pieces of the original that play, in playing order. */
-  clips: Range[];
+  clips: Clip[];
   words: Word[];
   captions: CaptionStyle;
+  visuals: Visual[];
+  look: Look;
+  music: Music | null;
 };
+
+export const defaultLook: Look = { background: "#0D1117", ink: "#FFFFFF", accent: "#FFC931" };
 
 export const defaultCaptions: CaptionStyle = {
   enabled: true,
   wordsPerCaption: 2,
   fontSize: 84,
   color: "#FFFFFF",
-  highlightColor: "#8B7CFF",
+  highlightColor: "#FFC931",
   uppercase: false,
   positionPercent: 68,
+  stretch: false,
 };
 
 /** Shortest piece worth keeping, in seconds. */
 export const MIN_CLIP = 0.1;
 
 /** Remove a stretch of the original from every clip that contains it. */
-export function removeRange(clips: Range[], hole: Range): Range[] {
+export function removeRange(clips: Clip[], hole: Range): Clip[] {
   return clips.flatMap((c) => {
     if (hole.end <= c.start || hole.start >= c.end) return [c];
     return [
-      { start: c.start, end: hole.start },
-      { start: hole.end, end: c.end },
+      { ...c, end: hole.start },
+      { ...c, start: hole.end },
     ].filter((part) => part.end - part.start >= MIN_CLIP);
   });
 }
 
 /** Bring back a stretch of the original, joining it to the clip it was cut from when possible. */
-export function restoreRange(clips: Range[], range: Range): Range[] {
+export function restoreRange(clips: Clip[], range: Range): Clip[] {
   let missing = [range];
   for (const c of clips) missing = missing.flatMap((m) => {
     if (c.end <= m.start || c.start >= m.end) return [m];
@@ -75,7 +107,7 @@ export function restoreRange(clips: Range[], range: Range): Range[] {
   return out;
 }
 
-export type Segment = { clip: number; sourceFrom: number; frames: number; outFrom: number };
+export type Segment = { clip: number; sourceFrom: number; frames: number; outFrom: number; zoom: number };
 type Timing = Pick<Plan, "clips" | "fps" | "source">;
 
 /** Clips in whole frames, back to back, so nothing drifts out of sync. */
@@ -85,7 +117,7 @@ export function segments(plan: Timing): Segment[] {
   return plan.clips.map((c, clip) => {
     const sourceFrom = Math.min(total - 1, Math.max(0, Math.round(c.start * plan.fps)));
     const frames = Math.max(1, Math.min(total, Math.round(c.end * plan.fps)) - sourceFrom);
-    const segment = { clip, sourceFrom, frames, outFrom };
+    const segment = { clip, sourceFrom, frames, outFrom, zoom: c.zoom ?? 1 };
     outFrom += frames;
     return segment;
   });
@@ -118,13 +150,42 @@ export function wordsOnTimeline(plan: Timing & Pick<Plan, "words">): TimedWord[]
         last.to = to;
         return;
       }
-      // Mostly removed means the viewer won't hear it, so don't caption it.
-      if (to - from < (b - a) * 0.3) return;
+      // Speech recognition lets words run on into the silence after them, so hearing a word begin is enough to keep it.
+      const begins = a >= seg.sourceFrom && to - from >= plan.fps * 0.12;
+      if (!begins && to - from < (b - a) * 0.3) return;
       out.push({ index, clip: seg.clip, text: w.text.trim(), from, to });
     });
     previous = seg;
   }
   return out;
+}
+
+export type TimedVisual = { visual: Visual; from: number; to: number };
+
+/** Put visuals onto the edited timeline. One that spans a cut carries on across it. */
+export function visualsOnTimeline(plan: Timing & Pick<Plan, "visuals">): TimedVisual[] {
+  const all = segments(plan);
+  return plan.visuals
+    .flatMap((visual) => {
+      let shown: TimedVisual | undefined;
+      for (const seg of all) {
+        const a = Math.max(Math.round(visual.start * plan.fps), seg.sourceFrom);
+        const b = Math.min(Math.round(visual.end * plan.fps), seg.sourceFrom + seg.frames);
+        if (b <= a) {
+          if (shown) break;
+          continue;
+        }
+        const from = seg.outFrom + a - seg.sourceFrom;
+        shown = { visual, from: shown?.from ?? from, to: from + b - a };
+      }
+      return shown && shown.to - shown.from >= 5 ? [shown] : [];
+    })
+    .sort((a, b) => a.from - b.from);
+}
+
+/** Zoom every other clip in slightly, which hides the jump where a pause was cut. */
+export function alternateZoom(clips: Clip[], zoom: number): Clip[] {
+  return clips.map((c, i) => ({ ...c, zoom: i % 2 ? zoom : 1 }));
 }
 
 /** Group words into short on-screen captions. */

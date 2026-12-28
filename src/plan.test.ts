@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { autoThreshold, findPauses, parseWhisper } from "./media.ts";
-import { captionPages, defaultCaptions, outputFrames, removeRange, restoreRange, segments, wordsOnTimeline } from "./plan.ts";
+import { captionPages, defaultCaptions, outputFrames, removeRange, restoreRange, segments, visualsOnTimeline, wordsOnTimeline, type Visual } from "./plan.ts";
 
 const base = {
   fps: 30,
@@ -49,4 +49,11 @@ test("pauses are found over background noise, through a click, and up to the end
 test("whisper noise notes are dropped and loose punctuation is joined", () => {
   const seg = (text: string, from: number, to: number) => ({ text, offsets: { from, to } });
   assert.deepEqual(parseWhisper({ transcription: [seg("", 0, 0), seg(" [Music]", 0, 100), seg(" Hello", 100, 500), seg(",", 500, 520)] }), [{ text: "Hello,", start: 0.1, end: 0.52 }]);
+});
+
+test("a visual carries on across a cut, and hides when its words are gone", () => {
+  const visual = (start: number, end: number): Visual => ({ id: "a", start, end, placement: "over", sound: "none", content: { type: "headline", text: "" } });
+  const spans = (v: Visual) => visualsOnTimeline({ ...base, visuals: [v] }).map((x) => [x.from, x.to]);
+  assert.deepEqual(spans(visual(1, 5)), [[30, 90]]);
+  assert.deepEqual(spans(visual(2.2, 3.8)), []);
 });

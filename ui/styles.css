@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/anybody/standard.css";
+@import "@fontsource-variable/hanken-grotesk/index.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* The lightbox: film laid on a lit table, marked by hand.
+   Yellow marks where you are. Red marks what is cut. Cobalt marks what is shown on screen. */
+:root {
+  --background: #e3e9e6; --foreground: #17211f; --card: #fbfdfc; --card-foreground: #17211f; --popover: #fbfdfc; --popover-foreground: #17211f;
+  --primary: #17211f; --primary-foreground: #fbfdfc; --secondary: #d5ddd9; --secondary-foreground: #17211f; --muted: #d5ddd9; --muted-foreground: #55635f;
+  --accent: #d5ddd9; --accent-foreground: #17211f; --destructive: #c8321d; --destructive-foreground: #ffffff; --border: #c6d0cb; --input: #c6d0cb; --ring: #2f49d1;
+  --radius: 0.75rem;
+  --now: #ffc931; --cut: #c8321d; --show: #2f49d1; --show-soft: #d3daf8; --wave: #17211f;
+}
+.dark {
+  --background: #18211f; --foreground: #eaf1ee; --card: #232e2b; --card-foreground: #eaf1ee; --popover: #2a3633; --popover-foreground: #eaf1ee;
+  --primary: #eaf1ee; --primary-foreground: #17211f; --secondary: #303d39; --secondary-foreground: #eaf1ee; --muted: #303d39; --muted-foreground: #9fb0aa;
+  --accent: #303d39; --accent-foreground: #eaf1ee; --destructive: #ff7a63; --destructive-foreground: #17211f; --border: #374541; --input: #374541; --ring: #9db0ff;
+  --now: #ffc931; --cut: #ff7a63; --show: #9db0ff; --show-soft: #323d66; --wave: #c9d6d1;
+}
+
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground); --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground); --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground); --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground); --color-destructive: var(--destructive); --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-now: var(--now); --color-cut: var(--cut); --color-show: var(--show); --color-show-soft: var(--show-soft);
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-wide: "Anybody Variable", "Hanken Grotesk Variable", sans-serif;
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground font-sans antialiased; font-size: 14px; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: var(--now); color: #17211f; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, rename, rmdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { Plan } from "./plan.ts";
+import { defaultCaptions, defaultLook, type Plan } from "./plan.ts";
 
 export const HOME = process.env.REEL_EDITOR_HOME ?? path.join(homedir(), "ReelEditor");
 export const PROJECTS = path.join(HOME, "projects");
@@ -18,7 +18,9 @@ const historyFile = (id: string) => path.join(projectDir(id), "history.json");
 
 export async function loadPlan(id: string): Promise<Plan> {
   try {
-    return JSON.parse(await readFile(planFile(id), "utf8")) as Plan;
+    const plan = JSON.parse(await readFile(planFile(id), "utf8")) as Plan;
+    // Fill in anything a project made by an older version doesn't have.
+    return { ...plan, captions: { ...defaultCaptions, ...plan.captions }, visuals: plan.visuals ?? [], look: { ...defaultLook, ...plan.look }, music: plan.music ?? null };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`No project called "${id}". Use list_projects.`);
     throw e;

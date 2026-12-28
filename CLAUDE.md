@@ -7,11 +7,15 @@ Personal, local-only video editor. TypeScript throughout. Read `docs/style-guide
 - `src/actions.ts`: slow edits, run as jobs. Shared by MCP tools and timeline buttons.
 - `src/server.ts`: MCP tools. stdout is the protocol, so never print to it.
 - `src/web.ts`: serves the timeline and its API on localhost:4310.
-- `remotion/`: what a frame looks like. The timeline preview and the export both use it, so they match.
-- `ui/`: the timeline.
+- `src/schema.ts`: checks edits coming from the interface and from Claude.
+- `src/pace.ts`: how wide to draw each word, from how long it took to say.
+- `remotion/`: what a frame looks like. The preview and the export both use it, so they match. `remotion/visuals/` has one file per kind of visual.
+- `ui/`: the interface. Pages lay out components, hooks hold state, `services/` calls the API. Avara UI components are in `ui/components/custom`; add more with `npx shadcn@latest add @avara-ui/<name>`. Shared pieces go in `components/general`, the rest by feature.
 
-Rules: word and clip times are seconds in the original clip. A new feature is a field in the plan, something in `remotion/` that draws it, an MCP tool, and a control in the timeline.
+Rules: word, clip and visual times are seconds in the original clip. A new feature is a field in the plan, something in `remotion/` that draws it, an MCP tool, and a control in the interface.
 
-Checks: `npm run typecheck` and `npm test`. After code changes, quit and reopen the Claude desktop app.
+Design: yellow means now, red means cut, cobalt means shown on screen. Don't use those colours for anything else. Colours come from the tokens in `ui/styles.css`. Anybody is for words and titles, Hanken Grotesk for controls.
 
-Next: face card layout, highlight cards, sound effects, visuals timed to spoken words. 3D scenes come after those.
+Checks: `npm run typecheck`, `npm test` and `npm run build`. After changing server code, quit and reopen the Claude desktop app.
+
+Not built yet: true 3D scenes (Remotion works with Three.js), and automatic pacing from the style guide.
