@@ -7,7 +7,7 @@ import { enqueue, type Job } from "./jobs.ts";
 import { newProjectFile } from "./files.ts";
 import { normalise, timelineArt } from "./media.ts";
 import { findSilences, isSteadyNoise, NOISE_WARNING, readPeaks } from "./pauses.ts";
-import { defaultCaptions, defaultLook, outputFrames, removeRange, visualsOnTimeline, type Plan } from "./plan.ts";
+import { defaultCaptions, defaultLook, outputFrames, removeRange, visualsOnTimeline, type Plan, type Range, type Visual } from "./plan.ts";
 import { renderVideo } from "./render.ts";
 import { transcribe } from "./speech.ts";
 import { changePlan, createPlan, loadPlan, projectDir } from "./store.ts";
@@ -18,6 +18,16 @@ export type Shape = keyof typeof SHAPES;
 const seconds = (n: number) => `${n.toFixed(1)}s`;
 const editedLength = (p: Plan) => outputFrames(p) / p.fps;
 
+export const findWords = (p: Plan, from: number, to: number): Range => {
+  const a = p.words[from];
+  const b = p.words[to];
+  if (!a || !b || to < from) throw new Error(`Words ${from} to ${to} don't exist. The last word is ${p.words.length - 1}.`);
+  return { start: a.start, end: Math.max(b.end, a.start + 0.8) };
+};
+
+/** Scenes can be long, so list their layers by name and leave the details to get_scene. */
+const summary = ({ content: c }: Visual) => (c.type === "scene" ? `scene "${c.title}" with layers ${c.layers.map((l) => `${l.id} (${l.name})`).join(", ")}` : JSON.stringify(c));
+
 export function describe(p: Plan, withClips = false): string {
   const line = `${p.id}: ${p.width}x${p.height}, original ${seconds(p.source.duration)}, edited ${seconds(editedLength(p))}, ${p.clips.length} clips, ${p.words.length} words, captions ${p.captions.enabled ? "on" : "off"}`;
   if (!withClips) return line;
@@ -27,7 +37,7 @@ export function describe(p: Plan, withClips = false): string {
     ...p.clips.map((c, i) => `  clip ${i}: ${c.start.toFixed(2)} to ${c.end.toFixed(2)}${c.zoom && c.zoom !== 1 ? `, zoom ${c.zoom}` : ""}`),
     ...p.visuals.map((v) => {
       const at = shown.find((s) => s.visual.id === v.id);
-      return `  visual ${v.id}: ${at ? `${seconds(at.from / p.fps)} to ${seconds(at.to / p.fps)} in the edit` : "hidden, its words were cut"}, ${v.placement}, sound ${v.sound}, ${JSON.stringify(v.content)}`;
+      return `  visual ${v.id}: ${at ? `${seconds(at.from / p.fps)} to ${seconds(at.to / p.fps)} in the edit` : "hidden, its words were cut"}, ${v.placement}, sound ${v.sound}, ${summary(v)}`;
     }),
     `  look: ${JSON.stringify(p.look)}`,
     `  music: ${p.music ? `${p.music.name} at ${Math.round(p.music.volume * 100)}%` : "none"}`,

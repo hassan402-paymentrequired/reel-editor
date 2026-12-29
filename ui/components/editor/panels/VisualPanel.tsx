@@ -1,4 +1,5 @@
 import { SOUNDS, type Sound, type Visual, type VisualContent } from "@engine/plan";
+import { ScenePanel } from "@/components/editor/panels/ScenePanel";
 import { Button } from "@/components/general/Button";
 import { ChoiceField, TextField } from "@/components/general/Fields";
 import { useEditorContext } from "@/hooks/useEditor";
@@ -31,6 +32,8 @@ const ContentFields = ({ content: c, change }: { content: VisualContent; change:
       return <><TextField label="Title" value={c.title} commit={(title) => change({ ...c, title })} /><TextField label="Points, one per line" rows={5} value={c.items.join("\n")} commit={(t) => change({ ...c, items: t.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 6) })} /></>;
     case "image":
       return <TextField label="Caption" value={c.caption} commit={(caption) => change({ ...c, caption })} />;
+    case "scene":
+      return <ScenePanel scene={c} change={change} />;
   }
 };
 
@@ -41,7 +44,7 @@ export const VisualPanel = ({ visual }: { visual: Visual }) => {
   return (
     <>
       <ContentFields content={visual.content} change={(content) => changeVisual(visual.id, { content })} />
-      <ChoiceField label="Where it goes" value={visual.placement} options={[{ value: "share", label: "Beside you" }, { value: "over", label: "Over the video" }]} commit={(placement) => changeVisual(visual.id, { placement })} />
+      <ChoiceField label="Where it goes" value={visual.placement} options={[{ value: "share", label: "Beside you" }, { value: "over", label: "Over the video" }, { value: "full", label: "Full screen" }]} commit={(placement) => changeVisual(visual.id, { placement })} />
       <ChoiceField
         label="Sound"
         value={visual.sound}

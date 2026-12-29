@@ -1,5 +1,5 @@
 import type { VisualContent } from "@engine/plan";
-import { Code2, Hash, Image, List, Quote, Type, type LucideIcon } from "lucide-react";
+import { Code2, Hash, Image, Layers, List, Quote, Type, type LucideIcon } from "lucide-react";
 
 export const VISUAL_KINDS: Record<VisualContent["type"], { label: string; icon: LucideIcon }> = {
   headline: { label: "Headline", icon: Type },
@@ -8,6 +8,7 @@ export const VISUAL_KINDS: Record<VisualContent["type"], { label: string; icon: 
   code: { label: "Code", icon: Code2 },
   list: { label: "List", icon: List },
   image: { label: "Picture", icon: Image },
+  scene: { label: "Scene", icon: Layers },
 };
 
 export const visualTitle = (c: VisualContent) =>

@@ -23,10 +23,12 @@ Without Claude: `npm start`, then drop in a clip.
 | Cut words | Drag across them in the script, then Cut |
 | Bring words back | Click a struck-out word, then Bring back |
 | Bring back a pause | Click the red mark between two clips |
-| Show something while you say it | Pick the words, then a headline, number, quote, code, list or picture |
+| Show something while you say it | Pick the words, then a headline, number, quote, code, list, picture or scene |
 | Fix a caption | Pick the word, then Fix |
 | Trim or reorder | Drag a clip's edge, or the clip |
 | Play, split, delete, undo | Space, S, Delete, Cmd+Z |
+
+A scene is an animated drawing made of layers. Ask Claude for one, such as "show a server sending emails to three phones when I say sends", then change its words or hide layers yourself.
 
 Yellow is where you are, red is what's cut, blue is what's shown on screen.
 

@@ -4,6 +4,7 @@ import { wordWidths } from "../src/pace.ts";
 import { Caption } from "./Caption.tsx";
 import { mix, sharedLayout, sharing } from "./layout.ts";
 import type { ReelProps } from "./Root.tsx";
+import { Scene } from "./scene/Scene.tsx";
 import { VisualCard } from "./visuals/VisualCard.tsx";
 
 export const Reel = ({ plan, mediaUrl }: ReelProps) => {
@@ -34,7 +35,9 @@ export const Reel = ({ plan, mediaUrl }: ReelProps) => {
 
       {visuals.map((v) => (
         <Sequence key={v.visual.id} from={v.from} durationInFrames={v.to - v.from} premountFor={fps}>
-          <VisualCard visual={v.visual} frames={v.to - v.from} look={plan.look} mediaUrl={mediaUrl} area={shared.visual} unit={shared.unit} />
+          {v.visual.content.type === "scene" ? (
+            <Scene layers={v.visual.content.layers} item={v} plan={plan} look={plan.look} mediaUrl={mediaUrl} area={shared.visual} unit={shared.unit} />
+          ) : <VisualCard visual={v.visual} content={v.visual.content} frames={v.to - v.from} look={plan.look} mediaUrl={mediaUrl} area={shared.visual} unit={shared.unit} />}
           {mediaUrl && v.visual.sound !== "none" && <Audio src={`${mediaUrl}/sounds/${v.visual.sound}.wav`} volume={0.5} />}
         </Sequence>
       ))}

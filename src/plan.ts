@@ -1,6 +1,8 @@
 // The "plan" is the whole edit as JSON. Tools change the plan; Remotion turns it into video.
 // Everything is timed against the ORIGINAL clip, so cuts can change without breaking captions.
 
+import type { Layer } from "./scene.ts";
+
 export type Range = { start: number; end: number };
 /** A piece of the original that plays. `zoom` is a punch-in: 1 is normal, 1.15 is a little closer. */
 export type Clip = Range & { zoom?: number };
@@ -27,13 +29,14 @@ export type VisualContent =
   | { type: "quote"; author: string; source: string; text: string; highlight: string }
   | { type: "code"; title: string; code: string; highlightLines: number[] }
   | { type: "list"; title: string; items: string[] }
-  | { type: "image"; file: string; caption: string };
+  | { type: "image"; file: string; caption: string }
+  | { type: "scene"; title: string; layers: Layer[] };
 
 /** Something shown while certain words are spoken. Times are in the original clip, like words. */
 export type Visual = Range & {
   id: string;
-  /** "share" moves the speaker into a card and gives this the rest of the frame. "over" floats it on the video. */
-  placement: "share" | "over";
+  /** "share" moves the speaker into a card and gives this the rest of the frame. "over" floats it on the video. "full" covers the speaker, who is still heard. */
+  placement: "share" | "over" | "full";
   sound: Sound;
   content: VisualContent;
 };

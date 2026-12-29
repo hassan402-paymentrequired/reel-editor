@@ -6,13 +6,15 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { addFile, cutSilence, describe, importVideo, renderProject, transcribeProject, transcript } from "./actions.ts";
+import { addFile, cutSilence, describe, findWords, importVideo, renderProject, transcribeProject, transcript } from "./actions.ts";
 import { randomUUID } from "node:crypto";
 import { AUDIO_TYPES, IMAGE_TYPES } from "./files.ts";
 import { enqueue, getJob, report } from "./jobs.ts";
-import { alternateZoom, outputFrames, removeRange, restoreRange, type Plan, type Range, type Visual } from "./plan.ts";
+import { alternateZoom, outputFrames, removeRange, restoreRange, type Visual } from "./plan.ts";
 import { renderFrame } from "./render.ts";
-import { hex, Placement, SoundSchema, VisualContentSchema } from "./schema.ts";
+import { CardContentSchema, hex, Placement, SoundSchema } from "./schema.ts";
+import { registerSceneTools } from "./sceneTools.ts";
+import { SCENE_GUIDE } from "./sceneGuide.ts";
 import { changePlan, listPlans, loadPlan, projectDir, undo } from "./store.ts";
 import { openBrowser, startWeb } from "./web.ts";
 
@@ -25,6 +27,7 @@ const server = new McpServer(
       "The user sometimes speaks Yoruba mid-sentence and transcription is weak at it, so always check those lines with them before rendering.",
       "All times are seconds in the ORIGINAL clip, not the edited one. The original file is never changed.",
       "Good visuals react to what is being said: start one on the exact word it illustrates, use one roughly every 4 to 8 seconds, and vary the types. Only use facts, quotes and numbers the user said or gave you.",
+      SCENE_GUIDE,
       "The user can also edit on the timeline at any moment, so read the project again before changing something you saw earlier.",
       "Slow steps return a job id: call job_status until it is done.",
     ].join("\n"),
@@ -175,18 +178,12 @@ server.registerTool(
   },
 );
 
-const findWords = (p: Plan, from: number, to: number): Range => {
-  const a = p.words[from];
-  const b = p.words[to];
-  if (!a || !b || to < from) throw new Error(`Words ${from} to ${to} don't exist. The last word is ${p.words.length - 1}.`);
-  return { start: a.start, end: Math.max(b.end, a.start + 0.8) };
-};
 const VisualInput = z.object({
   from_word: z.number().int().min(0).describe("It appears on this word"),
   to_word: z.number().int().min(0).describe("It leaves after this word"),
   placement: Placement.default("share"),
   sound: SoundSchema.default("pop"),
-  content: VisualContentSchema.describe("For an image, file is a path on this computer"),
+  content: CardContentSchema.describe("For an image, file is a path on this computer"),
 });
 
 server.registerTool(
@@ -210,7 +207,7 @@ server.registerTool(
     description: "Change or remove one visual. Only what you pass is changed.",
     inputSchema: {
       project, id: z.string(), remove: z.boolean().optional(), from_word: z.number().int().min(0).optional(), to_word: z.number().int().min(0).optional(),
-      placement: Placement.optional(), sound: SoundSchema.optional(), content: VisualContentSchema.optional().describe("For an image, keep the file name you were given"),
+      placement: Placement.optional(), sound: SoundSchema.optional(), content: CardContentSchema.optional().describe("For an image, keep the file name you were given"),
     },
   },
   async ({ project: pid, id, remove, from_word, to_word, ...change }) => {
@@ -306,6 +303,8 @@ server.registerTool(
   { description: "List all video projects, newest first.", annotations: { readOnlyHint: true } },
   async () => text((await listPlans()).map((p) => describe(p)).join("\n") || "No projects yet. Use import_video."),
 );
+
+registerSceneTools(server);
 
 const web = await startWeb();
 server.registerTool(

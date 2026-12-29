@@ -1,11 +1,12 @@
 // The shape of edits accepted from the timeline and from Claude.
 import { z } from "zod";
 import { SOUNDS } from "./plan.ts";
+import { LayersSchema } from "./sceneSchema.ts";
 
 export const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #FFC931");
 const line = z.string().max(300);
 
-export const VisualContentSchema = z.discriminatedUnion("type", [
+const cards = [
   z.object({ type: z.literal("headline"), text: line }).describe("A few big words"),
   z.object({ type: z.literal("number"), value: line.describe("Such as 10,000 or 43%. The number counts up."), label: line }),
   z.object({
@@ -15,8 +16,11 @@ export const VisualContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("code"), title: line, code: z.string().max(1500), highlightLines: z.array(z.number().int().min(1)).describe("Line numbers from 1") }),
   z.object({ type: z.literal("list"), title: line, items: z.array(line).max(6) }).describe("Points that appear one by one"),
   z.object({ type: z.literal("image"), file: line, caption: line }),
-]);
-export const Placement = z.enum(["share", "over"]).describe("share: the speaker shrinks into a card and this gets the rest of the frame. over: floats on the video.");
+] as const;
+/** The ready-made visuals. Scenes have their own tools. */
+export const CardContentSchema = z.discriminatedUnion("type", cards);
+export const VisualContentSchema = z.discriminatedUnion("type", [...cards, z.object({ type: z.literal("scene"), title: line, layers: LayersSchema })]);
+export const Placement = z.enum(["share", "over", "full"]).describe("share: the speaker shrinks into a card and this gets the rest of the frame. over: floats on the video. full: covers the whole frame, the speaker is only heard.");
 export const SoundSchema = z.enum(SOUNDS);
 
 export const VisualSchema = z.object({

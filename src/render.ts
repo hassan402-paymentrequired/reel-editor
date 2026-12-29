@@ -1,10 +1,12 @@
 import { bundle } from "@remotion/bundler";
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mediaFile, sendFile } from "./files.ts";
+import { run } from "./media.ts";
 import type { Plan } from "./plan.ts";
 
 const entryPoint = path.join(path.dirname(fileURLToPath(import.meta.url)), "../remotion/index.ts");
@@ -53,6 +55,22 @@ export function renderVideo(plan: Plan, output: string, progress: (f: number) =>
       outputLocation: output,
       onProgress: (p) => progress(p.progress),
     });
+  });
+}
+
+/** Several frames in one picture, left to right then down, for checking movement. */
+export function renderSheet(plan: Plan, frames: number[], dir: string, output: string): Promise<void> {
+  return withMedia(plan.id, async (url) => {
+    const ready = await prepare(plan, url);
+    const file = (i: number | string) => path.join(dir, `sheet-${i}.jpg`);
+    try {
+      for (let i = 0; i < frames.length; i += 3) {
+        await Promise.all(frames.slice(i, i + 3).map((frame, n) => renderStill({ ...ready, frame, output: file(i + n), imageFormat: "jpeg", jpegQuality: 80, scale: 0.35 })));
+      }
+      await run("ffmpeg", ["-y", "-i", file("%d"), "-vf", `tile=3x${Math.ceil(frames.length / 3)}:padding=8`, "-frames:v", "1", "-q:v", "3", output]);
+    } finally {
+      await Promise.all(frames.map((_, i) => rm(file(i), { force: true })));
+    }
   });
 }
 

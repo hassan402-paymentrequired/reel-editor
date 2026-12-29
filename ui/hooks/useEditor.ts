@@ -4,6 +4,7 @@ import { toast } from "@/components/custom/blocks/sonner-store";
 import { isOpen, useJobs } from "@/hooks/useJobs";
 import { usePlayback } from "@/hooks/usePlayback";
 import { useProject } from "@/hooks/useProject";
+import { starterScene } from "@/lib/starterScene";
 import { editorService } from "@/services/editor";
 
 export type Selection = { type: "words"; words: number[] } | { type: "clip"; index: number } | { type: "visual"; id: string };
@@ -24,6 +25,7 @@ const STARTERS: Record<VisualContent["type"], (said: string) => VisualContent> =
   code: () => ({ type: "code", title: "example.ts", code: "const hello = \"world\";", highlightLines: [] }),
   list: (said) => ({ type: "list", title: said, items: ["First point", "Second point"] }),
   image: () => ({ type: "image", file: "", caption: "" }),
+  scene: starterScene,
 };
 
 /** Everything you can do to an open project. */
