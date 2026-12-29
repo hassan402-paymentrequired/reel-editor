@@ -2,8 +2,6 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Range, Word } from "./plan.ts";
-import { MODELS } from "./store.ts";
 
 // Claude Desktop starts us without the terminal's PATH, so look in Homebrew's folders too.
 const EXTRA_BIN = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
@@ -12,9 +10,7 @@ export function findBinary(name: string): string | undefined {
   return dirs.filter(Boolean).map((d) => path.join(d, name)).find(existsSync);
 }
 
-export const MODEL_FILE = process.env.WHISPER_MODEL ?? path.join(MODELS, "ggml-large-v3-turbo-q5_0.bin");
-
-function run(name: string, args: string[], onStderr?: (text: string) => void): Promise<{ stdout: string; stderr: string }> {
+export function run(name: string, args: string[], onStderr?: (text: string) => void): Promise<{ stdout: string; stderr: string }> {
   const bin = findBinary(name);
   if (!bin) return Promise.reject(new Error(`${name} is not installed. Run "npm run setup" in the reel-editor folder.`));
   return new Promise((resolve, reject) => {
@@ -100,81 +96,4 @@ export async function timelineArt(file: string, dir: string, duration: number) {
     peaks[bucket] = Math.max(peaks[bucket] ?? 0, Math.abs(data.readInt16LE(i * 2)) / 32768);
   }
   await writeFile(path.join(dir, "peaks.json"), JSON.stringify(peaks.map((p) => Math.round(p * 10_000) / 10_000)));
-}
-
-const toDb = (peak: number) => 20 * Math.log10(Math.max(peak, 0.001));
-
-/** Set the cut-off between this clip's own background noise and its speech, so noisy rooms work too. */
-export function autoThreshold(peaks: number[]): number {
-  const sorted = [...peaks].sort((a, b) => a - b);
-  const at = (q: number) => toDb(sorted[Math.floor(q * (sorted.length - 1))] ?? 0);
-  const noise = at(0.1);
-  return Math.round(noise + 0.35 * (at(0.9) - noise));
-}
-
-export function findPauses(peaks: number[], duration: number, thresholdDb: number, minSilence: number): Range[] {
-  const pauses: Range[] = [];
-  let start: number | undefined;
-  for (let i = 0; i <= peaks.length; i++) {
-    const quiet = i < peaks.length && toDb(peaks[i]!) < thresholdDb;
-    if (quiet) start ??= i;
-    // A single loud blip, like a click, doesn't end a pause.
-    else if (start !== undefined && !(i + 1 < peaks.length && toDb(peaks[i + 1]!) < thresholdDb)) {
-      const end = i === peaks.length ? duration : i / PEAKS_PER_SECOND;
-      pauses.push({ start: start / PEAKS_PER_SECOND, end });
-      start = undefined;
-    }
-  }
-  return pauses.filter((p) => p.end - p.start >= minSilence);
-}
-
-export async function findSilences(dir: string, duration: number, opts: { thresholdDb?: number; minSilence: number; padding: number }) {
-  const peaks = JSON.parse(await readFile(path.join(dir, "peaks.json"), "utf8")) as number[];
-  const threshold = opts.thresholdDb ?? autoThreshold(peaks);
-  const cuts = findPauses(peaks, duration, threshold, opts.minSilence)
-    // Leave a little air around speech, but none is needed at the very start or end of the clip.
-    .map((s) => ({
-      start: s.start <= 0.01 ? 0 : s.start + opts.padding,
-      end: s.end >= duration - 0.05 ? duration : s.end - opts.padding,
-    }))
-    .filter((s) => s.end - s.start > 0.08);
-  return { cuts, threshold };
-}
-
-type WhisperJson = { transcription: { text: string; offsets: { from: number; to: number } }[] };
-export function parseWhisper(json: WhisperJson): Word[] {
-  const words: Word[] = [];
-  for (const { text, offsets } of json.transcription) {
-    const clean = text.trim();
-    // Skip notes like [Music] or (laughs).
-    if (!clean || /^[[(].*[\])]$/.test(clean)) continue;
-    const prev = words[words.length - 1];
-    // Loose punctuation belongs to the word before it.
-    if (prev && /^[\p{P}]+$/u.test(clean)) {
-      prev.text += clean;
-      prev.end = offsets.to / 1000;
-    } else words.push({ text: clean, start: offsets.from / 1000, end: offsets.to / 1000 });
-  }
-  return words;
-}
-
-export async function transcribe(file: string, dir: string, language: string, hint: string | undefined, progress: (f: number) => void): Promise<Word[]> {
-  if (!existsSync(MODEL_FILE)) throw new Error(`The speech model is missing. Run "npm run setup" in the reel-editor folder.`);
-  const wav = path.join(dir, "speech.wav");
-  const out = path.join(dir, "speech");
-  await run("ffmpeg", ["-y", "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav]);
-  try {
-    await run(
-      "whisper-cli",
-      ["-m", MODEL_FILE, "-f", wav, "-l", language, "-ml", "1", "-sow", "-oj", "-of", out, "-pp", ...(hint ? ["--prompt", hint] : [])],
-      (text) => {
-        const p = /progress\s*=\s*(\d+)%/.exec(text);
-        if (p) progress(Number(p[1]) / 100);
-      },
-    );
-    return parseWhisper(JSON.parse(await readFile(`${out}.json`, "utf8")) as WhisperJson);
-  } finally {
-    await rm(wav, { force: true });
-    await rm(`${out}.json`, { force: true });
-  }
 }

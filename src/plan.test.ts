@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { autoThreshold, findPauses, parseWhisper } from "./media.ts";
 import { captionPages, defaultCaptions, outputFrames, removeRange, restoreRange, segments, visualsOnTimeline, wordsOnTimeline, type Visual } from "./plan.ts";
+import { autoThreshold, findPauses, isSteadyNoise } from "./pauses.ts";
+import { loopedShare, parseWhisper } from "./speech.ts";
 
 const base = {
   fps: 30,
@@ -56,4 +57,16 @@ test("a visual carries on across a cut, and hides when its words are gone", () =
   const spans = (v: Visual) => visualsOnTimeline({ ...base, visuals: [v] }).map((x) => [x.from, x.to]);
   assert.deepEqual(spans(visual(1, 5)), [[30, 90]]);
   assert.deepEqual(spans(visual(2.2, 3.8)), []);
+});
+
+test("constant noise is told apart from speech and from silence", () => {
+  assert.equal(isSteadyNoise(Array.from({ length: 500 }, (_, i) => 0.24 + (i % 5) * 0.008)), true);
+  assert.equal(isSteadyNoise(Array.from({ length: 500 }, (_, i) => (i % 50 < 35 ? 0.4 : 0.03))), false);
+  assert.equal(isSteadyNoise(Array(500).fill(0.001)), false);
+});
+
+test("a transcript stuck on one phrase is noticed, and normal repetition is not", () => {
+  const say = (text: string) => text.split(" ").map((t, i) => ({ text: t, start: i, end: i + 1 }));
+  assert.ok(loopedShare(say(`So here we go. ${"And now it's going to be. ".repeat(12).trim()}`)) > 0.5);
+  assert.equal(loopedShare(say("No no no. I said it once, I said it twice, and then the server went down for an hour.")), 0);
 });

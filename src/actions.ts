@@ -5,9 +5,11 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { enqueue, type Job } from "./jobs.ts";
 import { newProjectFile } from "./files.ts";
-import { findSilences, normalise, timelineArt, transcribe } from "./media.ts";
+import { normalise, timelineArt } from "./media.ts";
+import { findSilences, isSteadyNoise, NOISE_WARNING, readPeaks } from "./pauses.ts";
 import { defaultCaptions, defaultLook, outputFrames, removeRange, visualsOnTimeline, type Plan } from "./plan.ts";
 import { renderVideo } from "./render.ts";
+import { transcribe } from "./speech.ts";
 import { changePlan, createPlan, loadPlan, projectDir } from "./store.ts";
 
 export const SHAPES = { vertical: [1080, 1920], square: [1080, 1080], horizontal: [1920, 1080] } as const;
@@ -82,7 +84,8 @@ export async function importVideo(opts: { file: string; name?: string; shape: Sh
         clips: [{ start: 0, end: info.duration }], words: [], captions: { ...defaultCaptions }, visuals: [], look: { ...defaultLook }, music: null,
       };
       await createPlan(plan);
-      return `Imported. ${describe(plan)}${warning ? `\nWarning: ${warning}` : ""}`;
+      const warnings = [warning, isSteadyNoise(await readPeaks(dir)) ? NOISE_WARNING : undefined].filter(Boolean);
+      return [`Imported. ${describe(plan)}`, ...warnings.map((w) => `Warning: ${w}`)].join("\n");
     } catch (e) {
       await rm(dir, { recursive: true, force: true });
       throw e;
@@ -96,6 +99,7 @@ export async function cutSilence(id: string, opts: { minSilence: number; padding
   const { source } = await loadPlan(id);
   return enqueue(`Silence cut of ${id}`, async () => {
     const { cuts, threshold } = await findSilences(projectDir(id), source.duration, opts);
+    if (!cuts.length && isSteadyNoise(await readPeaks(projectDir(id)))) return NOISE_WARNING;
     if (!cuts.length) return `No pauses found at ${threshold} dB. Try a higher threshold, such as ${threshold + 6}.`;
     let before = 0;
     const after = await changePlan(id, (p) => {

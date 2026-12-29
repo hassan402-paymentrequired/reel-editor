@@ -7,7 +7,8 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
-import { findBinary, MODEL_FILE } from "../src/media.ts";
+import { findBinary } from "../src/media.ts";
+import { MODEL_FILE } from "../src/speech.ts";
 import { PROJECTS } from "../src/store.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
